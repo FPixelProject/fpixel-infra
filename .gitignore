@@ -6,3 +6,6 @@
 # OS & logs
 .DS_Store
 *.log
+
+# Local & VPS database backups
+backups/
