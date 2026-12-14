@@ -135,7 +135,7 @@ services:
     networks:
       - fpixel_net
     healthcheck:
-      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/$${VELOCITY_PORT:-25565}"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/$${VELOCITY_PORT:-25565}"]
       interval: 15s
       timeout: 5s
       retries: 5
