@@ -1,0 +1,8 @@
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# OS & logs
+.DS_Store
+*.log
