@@ -52,6 +52,45 @@ services:
       retries: 5
       start_period: 10s
 
+  velocity:
+    build:
+      context: ../fpixel-proxy
+      dockerfile: Dockerfile
+    image: fpixel-proxy:0.1.0
+    container_name: fpixel-velocity
+    restart: unless-stopped
+    mem_limit: ${VELOCITY_MEM_LIMIT:-768m}
+    environment:
+      TZ: ${TZ:-Europe/Amsterdam}
+      JAVA_MIN_MEM: ${VELOCITY_JAVA_MIN_MEM:-256M}
+      JAVA_MAX_MEM: ${VELOCITY_JAVA_MAX_MEM:-512M}
+      VELOCITY_PORT: ${VELOCITY_PORT:-25565}
+      VELOCITY_ONLINE_MODE: ${VELOCITY_ONLINE_MODE:-false}
+      VELOCITY_FORWARDING_SECRET: ${VELOCITY_FORWARDING_SECRET:?VELOCITY_FORWARDING_SECRET is required}
+      PAPER_V2_HOST: ${PAPER_V2_HOST:-host.docker.internal}
+      PAPER_V2_PORT: ${PAPER_V2_PORT:-25566}
+      QUARANTINE_HOST: ${QUARANTINE_HOST:-host.docker.internal}
+      QUARANTINE_PORT: ${QUARANTINE_PORT:-25567}
+      QUARANTINE_SERVER: ${QUARANTINE_SERVER:-quarantine}
+      TARGET_SERVER: ${TARGET_SERVER:-v2-paper}
+      FPIXEL_API_URL: ${FPIXEL_API_URL:-http://fpixel-platform-core:3000}
+      INTERNAL_V2_API_KEY: ${INTERNAL_V2_API_KEY:?INTERNAL_V2_API_KEY is required}
+    ports:
+      - "${VELOCITY_PORT:-25565}:25565/tcp"
+      - "${VELOCITY_BEDROCK_PORT:-19132}:19132/udp"
+    volumes:
+      - velocity_data:/server/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - fpixel_net
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/$${VELOCITY_PORT:-25565}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
 networks:
   fpixel_net:
     name: fpixel_net
@@ -62,3 +101,5 @@ volumes:
     name: fpixel_mariadb_data
   redis_data:
     name: fpixel_redis_data
+  velocity_data:
+    name: fpixel_velocity_data
