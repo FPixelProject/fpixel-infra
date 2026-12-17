@@ -1,6 +1,7 @@
 # Environment secrets
 .env
 .env.local
+.env.staging
 .env.*.local
 
 # OS & logs

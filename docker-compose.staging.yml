@@ -1,0 +1,156 @@
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: fpixel-staging-mariadb
+    restart: unless-stopped
+    mem_limit: ${MARIADB_MEM_LIMIT:-1g}
+    environment:
+      TZ: ${TZ:-Europe/Amsterdam}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD is required}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-fpixel_core}
+      MARIADB_USER: ${MARIADB_USER:-fpixel}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?MARIADB_PASSWORD is required}
+    ports:
+      - "127.0.0.1:${MARIADB_PORT:-3306}:3306"
+    volumes:
+      - staging_mariadb_data:/var/lib/mysql
+      - ./config/mariadb/my.cnf:/etc/mysql/conf.d/99-fpixel.cnf:ro
+    networks:
+      - fpixel_staging_net
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: fpixel-staging-redis
+    restart: unless-stopped
+    mem_limit: ${REDIS_MEM_LIMIT:-256m}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    command:
+      - redis-server
+      - /usr/local/etc/redis/redis.conf
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-192mb}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - staging_redis_data:/data
+      - ./config/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks:
+      - fpixel_staging_net
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  platform-core:
+    build:
+      context: ../fpixel-platform-core
+      dockerfile: Dockerfile
+    image: fpixel-platform-core:staging
+    container_name: fpixel-staging-platform-core
+    restart: unless-stopped
+    mem_limit: ${PLATFORM_CORE_MEM_LIMIT:-512m}
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      LOG_LEVEL: ${PLATFORM_CORE_LOG_LEVEL:-info}
+      MARIADB_HOST: mariadb
+      MARIADB_PORT: 3306
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-fpixel_core}
+      MARIADB_USER: ${MARIADB_USER:-fpixel}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?MARIADB_PASSWORD is required}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_ISSUER: ${JWT_ISSUER:-fpixel-platform-core}
+      YGGDRASIL_SERVER_NAME: ${YGGDRASIL_SERVER_NAME:-FPixel v3 Staging}
+      YGGDRASIL_HOMEPAGE: ${YGGDRASIL_HOMEPAGE:-http://localhost:3000}
+      YGGDRASIL_SKIN_DOMAINS: ${YGGDRASIL_SKIN_DOMAINS:-localhost,127.0.0.1}
+      YGGDRASIL_TEXTURE_BASE_URL: ${YGGDRASIL_TEXTURE_BASE_URL:-http://localhost:3000}
+      YGGDRASIL_PRIVATE_KEY_PEM: ${YGGDRASIL_PRIVATE_KEY_PEM:-}
+      INTERNAL_V2_API_KEY: ${INTERNAL_V2_API_KEY:?INTERNAL_V2_API_KEY is required}
+    ports:
+      - "${STAGING_BIND_HOST:-127.0.0.1}:${PLATFORM_CORE_PORT:-3000}:3000"
+    networks:
+      fpixel_staging_net:
+        aliases:
+          - fpixel-platform-core
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  server-engine:
+    build:
+      context: ../fpixel-server-engine
+      dockerfile: Dockerfile
+    image: fpixel-server-engine:staging
+    container_name: fpixel-staging-server-engine
+    restart: unless-stopped
+    mem_limit: ${SERVER_ENGINE_MEM_LIMIT:-512m}
+    command: ["node", "--max-old-space-size=384", "dist/index.js"]
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      platform-core:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3001
+      TICK_RATE_TPS: ${TICK_RATE_TPS:-20}
+      PLATFORM_CORE_URL: http://fpixel-platform-core:3000
+      MARIADB_HOST: mariadb
+      MARIADB_PORT: 3306
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-fpixel_core}
+      MARIADB_USER: ${MARIADB_USER:-fpixel}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?MARIADB_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_ISSUER: ${JWT_ISSUER:-fpixel-platform-core}
+      CLOUD_WORLDS_STORAGE_DIR: ${CLOUD_WORLDS_STORAGE_DIR:-/app/data/cloud-worlds}
+      MAX_ACTIVE_CLOUD_WORLDS: ${MAX_ACTIVE_CLOUD_WORLDS:-6}
+      CLOUD_WORLD_DEFAULT_IDLE_SLEEP_SECONDS: ${CLOUD_WORLD_DEFAULT_IDLE_SLEEP_SECONDS:-300}
+    ports:
+      - "${STAGING_BIND_HOST:-127.0.0.1}:${SERVER_ENGINE_PORT:-3001}:3001"
+    volumes:
+      - staging_cloud_worlds:/app/data/cloud-worlds
+    networks:
+      - fpixel_staging_net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  fpixel_staging_net:
+    name: fpixel_staging_net
+    driver: bridge
+
+volumes:
+  staging_mariadb_data:
+    name: fpixel_staging_mariadb_data
+  staging_redis_data:
+    name: fpixel_staging_redis_data
+  staging_cloud_worlds:
+    name: fpixel_staging_cloud_worlds

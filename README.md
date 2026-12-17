@@ -29,6 +29,37 @@ docker compose ps
 
 ---
 
+## Local Offline Dev Stack (Vakantie / No-Internet Mode)
+
+Om lokaal te ontwikkelen en echt in te loggen vanuit `fpixel-launcher` (`npm run tauri:dev`) zonder afhankelijkheid van de Fontys VPS:
+
+```bash
+cp .env.local.example .env.local
+docker compose -f docker-compose.local.yml --env-file .env.local up -d --build
+node scripts/seed-local.mjs --env-file .env.local
+```
+
+De seed maakt idempotent het `Jay_V0` (`OWNER`, `9.730` coins) account aan met Argon2id-wachtwoord uit `.env.local` plus twee voorbeeld Cloud Worlds (`Jay's Survival Base` en `Void Arena`).
+- `platform-core`: `http://127.0.0.1:3000`
+- `server-engine`: `ws://127.0.0.1:3001/ws` (`--max-old-space-size=384`)
+
+---
+
+## Fontys VPS Staging Stack
+
+Voor de gedeelde Fontys/Educloud VPS gebruiken we een geïsoleerde staging-compose met persistente volumes (`staging_mariadb_data`, `staging_redis_data`, `staging_cloud_worlds`) en een strak geheugenbudget (~`2.25 GB` totaal):
+
+```bash
+cp .env.staging.example .env.staging
+# Vul STAGING_SSH_HOST (nooit fpixel.nl!) en sterke staging secrets in
+./scripts/deploy-staging.sh --check-only
+./scripts/deploy-staging.sh --pull
+```
+
+`scripts/deploy-staging.sh` bevat een harde beveiligingscheck die direct weigert uit te rollen als `STAGING_SSH_HOST` naar `fpixel.nl` of `85.215.230.22` wijst (productie blijft onaangeraakt tot na Sprint 10).
+
+---
+
 ## Livegang Stappenplan: v2 → v3 op de 16 GB VPS
 
 ### 1. Repositories side-by-side klonen
