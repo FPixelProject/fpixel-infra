@@ -85,6 +85,7 @@ services:
       YGGDRASIL_SKIN_DOMAINS: ${YGGDRASIL_SKIN_DOMAINS:-127.0.0.1,localhost}
       YGGDRASIL_TEXTURE_BASE_URL: ${YGGDRASIL_TEXTURE_BASE_URL:-http://127.0.0.1:3000}
       INTERNAL_V2_API_KEY: ${INTERNAL_V2_API_KEY:-fpixel_local_dev_internal_v2_key}
+      SERVER_ENGINE_URL: ${SERVER_ENGINE_URL:-http://fpixel-local-server-engine:3001}
     ports:
       - "127.0.0.1:${PLATFORM_CORE_PORT:-3000}:3000"
     networks:
@@ -98,6 +99,13 @@ services:
       retries: 5
       start_period: 20s
 
+  world-runtime:
+    profiles: ["runtime-build"]
+    build:
+      context: ../fpixel-server-engine/runtime
+      dockerfile: Dockerfile
+    image: fpixel-world-runtime:local-dev
+
   server-engine:
     build:
       context: ../fpixel-server-engine
@@ -105,6 +113,7 @@ services:
     image: fpixel-server-engine:local-dev
     container_name: fpixel-local-server-engine
     restart: unless-stopped
+    user: "0:0"
     mem_limit: ${SERVER_ENGINE_MEM_LIMIT:-512m}
     command: ["node", "--max-old-space-size=384", "dist/index.js"]
     depends_on:
@@ -128,10 +137,19 @@ services:
       CLOUD_WORLDS_STORAGE_DIR: ${CLOUD_WORLDS_STORAGE_DIR:-/app/data/cloud-worlds}
       MAX_ACTIVE_CLOUD_WORLDS: ${MAX_ACTIVE_CLOUD_WORLDS:-6}
       CLOUD_WORLD_DEFAULT_IDLE_SLEEP_SECONDS: ${CLOUD_WORLD_DEFAULT_IDLE_SLEEP_SECONDS:-300}
+      DOCKER_ENABLED: ${DOCKER_ENABLED:-true}
+      DOCKER_SOCKET_PATH: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
+      SERVER_RUNTIME_IMAGE: ${SERVER_RUNTIME_IMAGE:-fpixel-world-runtime:local-dev}
+      SERVER_TARGET_VERSION: ${SERVER_TARGET_VERSION:-26.3}
+      CLOUD_WORLDS_VOLUME: ${CLOUD_WORLDS_VOLUME:-fpixel_local_cloud_worlds}
+      LUA_MODS_VOLUME: ${LUA_MODS_VOLUME:-fpixel_local_lua_mods}
+      WORLD_CONNECT_HOST: ${WORLD_CONNECT_HOST:-127.0.0.1}
     ports:
       - "127.0.0.1:${SERVER_ENGINE_PORT:-3001}:3001"
     volumes:
       - local_cloud_worlds:/app/data/cloud-worlds
+      - local_lua_mods:/app/data/lua-mods
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - fpixel_local_net
     healthcheck:
@@ -153,3 +171,5 @@ volumes:
     name: fpixel_local_redis_data
   local_cloud_worlds:
     name: fpixel_local_cloud_worlds
+  local_lua_mods:
+    name: fpixel_local_lua_mods
