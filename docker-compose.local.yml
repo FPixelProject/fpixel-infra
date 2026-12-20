@@ -143,12 +143,15 @@ services:
       SERVER_TARGET_VERSION: ${SERVER_TARGET_VERSION:-26.3}
       CLOUD_WORLDS_VOLUME: ${CLOUD_WORLDS_VOLUME:-fpixel_local_cloud_worlds}
       LUA_MODS_VOLUME: ${LUA_MODS_VOLUME:-fpixel_local_lua_mods}
+      SERVER_CACHE_VOLUME: ${SERVER_CACHE_VOLUME:-fpixel_local_server_cache}
       WORLD_CONNECT_HOST: ${WORLD_CONNECT_HOST:-127.0.0.1}
+      WORLD_CONTAINER_MEM_BYTES: ${WORLD_CONTAINER_MEM_BYTES:-2147483648}
     ports:
       - "127.0.0.1:${SERVER_ENGINE_PORT:-3001}:3001"
     volumes:
       - local_cloud_worlds:/app/data/cloud-worlds
       - local_lua_mods:/app/data/lua-mods
+      - local_server_cache:/server-cache
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - fpixel_local_net
@@ -173,3 +176,5 @@ volumes:
     name: fpixel_local_cloud_worlds
   local_lua_mods:
     name: fpixel_local_lua_mods
+  local_server_cache:
+    name: fpixel_local_server_cache
