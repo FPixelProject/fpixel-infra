@@ -86,6 +86,8 @@ services:
       YGGDRASIL_TEXTURE_BASE_URL: ${YGGDRASIL_TEXTURE_BASE_URL:-http://127.0.0.1:3000}
       INTERNAL_V2_API_KEY: ${INTERNAL_V2_API_KEY:-fpixel_local_dev_internal_v2_key}
       SERVER_ENGINE_URL: ${SERVER_ENGINE_URL:-http://fpixel-local-server-engine:3001}
+      VELOCITY_PROXY_CONTROL_URL: ${VELOCITY_PROXY_CONTROL_URL:-http://fpixel-local-velocity:25580}
+      VELOCITY_PUBLIC_ADDRESS: ${VELOCITY_PUBLIC_ADDRESS:-127.0.0.1:${VELOCITY_PORT:-25565}}
     ports:
       - "127.0.0.1:${PLATFORM_CORE_PORT:-3000}:3000"
     networks:
@@ -146,6 +148,8 @@ services:
       SERVER_CACHE_VOLUME: ${SERVER_CACHE_VOLUME:-fpixel_local_server_cache}
       WORLD_CONNECT_HOST: ${WORLD_CONNECT_HOST:-127.0.0.1}
       WORLD_CONTAINER_MEM_BYTES: ${WORLD_CONTAINER_MEM_BYTES:-2147483648}
+      DOCKER_NETWORK: fpixel_local_net
+      VELOCITY_FORWARDING_SECRET: ${VELOCITY_FORWARDING_SECRET:-fpixel_local_dev_velocity_secret}
     ports:
       - "127.0.0.1:${SERVER_ENGINE_PORT:-3001}:3001"
     volumes:
@@ -161,6 +165,40 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  velocity:
+    build:
+      context: ../fpixel-proxy
+      dockerfile: Dockerfile
+    image: fpixel-proxy:local-dev
+    container_name: fpixel-local-velocity
+    restart: unless-stopped
+    mem_limit: ${VELOCITY_MEM_LIMIT:-768m}
+    depends_on:
+      platform-core:
+        condition: service_healthy
+    environment:
+      FPIXEL_PROXY_MODE: v3
+      VELOCITY_PORT: 25565
+      VELOCITY_ONLINE_MODE: "false"
+      VELOCITY_FORWARDING_SECRET: ${VELOCITY_FORWARDING_SECRET:-fpixel_local_dev_velocity_secret}
+      FPIXEL_API_URL: http://fpixel-platform-core:3000
+      INTERNAL_V2_API_KEY: ${INTERNAL_V2_API_KEY:-fpixel_local_dev_internal_v2_key}
+      PROXY_CONTROL_PORT: 25580
+      JAVA_MIN_MEM: 256M
+      JAVA_MAX_MEM: 512M
+    ports:
+      - "127.0.0.1:${VELOCITY_PORT:-25565}:25565"
+    volumes:
+      - local_velocity_data:/server/data
+    networks:
+      - fpixel_local_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:25580/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
 
 networks:
   fpixel_local_net:
@@ -178,3 +216,5 @@ volumes:
     name: fpixel_local_lua_mods
   local_server_cache:
     name: fpixel_local_server_cache
+  local_velocity_data:
+    name: fpixel_local_velocity_data
