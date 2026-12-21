@@ -81,9 +81,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-fpixel_local_offline_dev_jwt_secret_key_32chars_min}
       JWT_ISSUER: ${JWT_ISSUER:-fpixel-platform-core}
       YGGDRASIL_SERVER_NAME: ${YGGDRASIL_SERVER_NAME:-FPixel v3 Local Dev}
-      YGGDRASIL_HOMEPAGE: ${YGGDRASIL_HOMEPAGE:-http://127.0.0.1:3000}
-      YGGDRASIL_SKIN_DOMAINS: ${YGGDRASIL_SKIN_DOMAINS:-127.0.0.1,localhost}
-      YGGDRASIL_TEXTURE_BASE_URL: ${YGGDRASIL_TEXTURE_BASE_URL:-http://127.0.0.1:3000}
+      YGGDRASIL_HOMEPAGE: http://127.0.0.1:${PLATFORM_CORE_PORT:-3000}
+      YGGDRASIL_SKIN_DOMAINS: 127.0.0.1,localhost
+      YGGDRASIL_TEXTURE_BASE_URL: http://127.0.0.1:${PLATFORM_CORE_PORT:-3000}
       INTERNAL_V2_API_KEY: ${INTERNAL_V2_API_KEY:-fpixel_local_dev_internal_v2_key}
       SERVER_ENGINE_URL: ${SERVER_ENGINE_URL:-http://fpixel-local-server-engine:3001}
       VELOCITY_PROXY_CONTROL_URL: ${VELOCITY_PROXY_CONTROL_URL:-http://fpixel-local-velocity:25580}
