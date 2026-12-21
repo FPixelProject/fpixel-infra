@@ -88,6 +88,12 @@ services:
       SERVER_ENGINE_URL: ${SERVER_ENGINE_URL:-http://fpixel-local-server-engine:3001}
       VELOCITY_PROXY_CONTROL_URL: ${VELOCITY_PROXY_CONTROL_URL:-http://fpixel-local-velocity:25580}
       VELOCITY_PUBLIC_ADDRESS: ${VELOCITY_PUBLIC_ADDRESS:-127.0.0.1:${VELOCITY_PORT:-25565}}
+      PLAYER_MAPS_REPO_DIR: ${PLAYER_MAPS_REPO_DIR:-/app/data/fpixel-player-maps}
+      PLAYER_MAPS_AUTO_PUSH: ${PLAYER_MAPS_AUTO_PUSH:-true}
+      CLOUD_WORLDS_STORAGE_DIR: ${CLOUD_WORLDS_STORAGE_DIR:-/app/data/cloud-worlds}
+    volumes:
+      - local_cloud_worlds:/app/data/cloud-worlds
+      - ../fpixel-player-maps:/app/data/fpixel-player-maps
     ports:
       - "127.0.0.1:${PLATFORM_CORE_PORT:-3000}:3000"
     networks:
