@@ -3,7 +3,7 @@ services:
     image: mariadb:11.4
     container_name: fpixel-mariadb
     restart: unless-stopped
-    mem_limit: ${MARIADB_MEM_LIMIT:-2g}
+    mem_limit: ${MARIADB_MEM_LIMIT:-1536m}
     environment:
       TZ: ${TZ:-Europe/Amsterdam}
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?MARIADB_ROOT_PASSWORD is required}
@@ -56,7 +56,7 @@ services:
     build:
       context: ../fpixel-platform-core
       dockerfile: Dockerfile
-    image: fpixel-platform-core:0.1.0
+    image: fpixel-platform-core:v3
     container_name: fpixel-platform-core
     restart: unless-stopped
     mem_limit: ${PLATFORM_CORE_MEM_LIMIT:-512m}
@@ -81,13 +81,22 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       JWT_ISSUER: ${JWT_ISSUER:-fpixel-platform-core}
       YGGDRASIL_SERVER_NAME: ${YGGDRASIL_SERVER_NAME:-FPixel v3}
-      YGGDRASIL_HOMEPAGE: ${YGGDRASIL_HOMEPAGE:-https://fpixel.net}
-      YGGDRASIL_SKIN_DOMAINS: ${YGGDRASIL_SKIN_DOMAINS:-textures.fpixel.net,localhost}
-      YGGDRASIL_TEXTURE_BASE_URL: ${YGGDRASIL_TEXTURE_BASE_URL:-https://textures.fpixel.net}
+      YGGDRASIL_HOMEPAGE: ${YGGDRASIL_HOMEPAGE:-https://fpixel.nl}
+      YGGDRASIL_SKIN_DOMAINS: ${YGGDRASIL_SKIN_DOMAINS:-fpixel.nl,textures.fpixel.net,localhost}
+      YGGDRASIL_TEXTURE_BASE_URL: ${YGGDRASIL_TEXTURE_BASE_URL:-http://fpixel.nl:3000}
       YGGDRASIL_PRIVATE_KEY_PEM: ${YGGDRASIL_PRIVATE_KEY_PEM:-}
       INTERNAL_V2_API_KEY: ${INTERNAL_V2_API_KEY:?INTERNAL_V2_API_KEY is required}
+      SERVER_ENGINE_URL: ${SERVER_ENGINE_URL:-http://fpixel-server-engine:3001}
+      VELOCITY_PROXY_CONTROL_URL: ${VELOCITY_PROXY_CONTROL_URL:-http://fpixel-velocity:25580}
+      VELOCITY_PUBLIC_ADDRESS: ${VELOCITY_PUBLIC_ADDRESS:-fpixel.nl:25565}
+      PLAYER_MAPS_REPO_DIR: ${PLAYER_MAPS_REPO_DIR:-/app/data/fpixel-player-maps}
+      PLAYER_MAPS_AUTO_PUSH: ${PLAYER_MAPS_AUTO_PUSH:-false}
+      CLOUD_WORLDS_STORAGE_DIR: ${CLOUD_WORLDS_STORAGE_DIR:-/app/data/cloud-worlds}
+    volumes:
+      - cloud_worlds:/app/data/cloud-worlds
+      - ../fpixel-player-maps:/app/data/fpixel-player-maps
     ports:
-      - "127.0.0.1:${PLATFORM_CORE_PORT:-3000}:3000"
+      - "${PLATFORM_CORE_BIND:-0.0.0.0}:${PLATFORM_CORE_PORT:-3000}:3000"
     networks:
       fpixel_net:
         aliases:
@@ -99,11 +108,78 @@ services:
       retries: 5
       start_period: 20s
 
+  world-runtime:
+    profiles: ["runtime-build"]
+    build:
+      context: ../fpixel-server-engine/runtime
+      dockerfile: Dockerfile
+    image: fpixel-world-runtime:v3
+
+  server-engine:
+    build:
+      context: ../fpixel-server-engine
+      dockerfile: Dockerfile
+    image: fpixel-server-engine:v3
+    container_name: fpixel-server-engine
+    restart: unless-stopped
+    user: "0:0"
+    mem_limit: ${SERVER_ENGINE_MEM_LIMIT:-512m}
+    command: ["node", "--max-old-space-size=384", "dist/index.js"]
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      platform-core:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3001
+      TICK_RATE_TPS: ${TICK_RATE_TPS:-20}
+      PLATFORM_CORE_URL: http://fpixel-platform-core:3000
+      MARIADB_HOST: mariadb
+      MARIADB_PORT: 3306
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-fpixel_core}
+      MARIADB_USER: ${MARIADB_USER:-fpixel}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?MARIADB_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      JWT_ISSUER: ${JWT_ISSUER:-fpixel-platform-core}
+      CLOUD_WORLDS_STORAGE_DIR: ${CLOUD_WORLDS_STORAGE_DIR:-/app/data/cloud-worlds}
+      MAX_ACTIVE_CLOUD_WORLDS: ${MAX_ACTIVE_CLOUD_WORLDS:-4}
+      CLOUD_WORLD_DEFAULT_IDLE_SLEEP_SECONDS: ${CLOUD_WORLD_DEFAULT_IDLE_SLEEP_SECONDS:-300}
+      DOCKER_ENABLED: ${DOCKER_ENABLED:-true}
+      DOCKER_SOCKET_PATH: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
+      SERVER_RUNTIME_IMAGE: ${SERVER_RUNTIME_IMAGE:-fpixel-world-runtime:v3}
+      SERVER_TARGET_VERSION: ${SERVER_TARGET_VERSION:-26.3}
+      CLOUD_WORLDS_VOLUME: ${CLOUD_WORLDS_VOLUME:-fpixel_cloud_worlds}
+      LUA_MODS_VOLUME: ${LUA_MODS_VOLUME:-fpixel_lua_mods}
+      SERVER_CACHE_VOLUME: ${SERVER_CACHE_VOLUME:-fpixel_server_cache}
+      WORLD_CONNECT_HOST: ${WORLD_CONNECT_HOST:-127.0.0.1}
+      WORLD_CONTAINER_MEM_BYTES: ${WORLD_CONTAINER_MEM_BYTES:-1879048192}
+      DOCKER_NETWORK: fpixel_net
+      VELOCITY_FORWARDING_SECRET: ${VELOCITY_FORWARDING_SECRET:?VELOCITY_FORWARDING_SECRET is required}
+    ports:
+      - "127.0.0.1:${SERVER_ENGINE_PORT:-3001}:3001"
+    volumes:
+      - cloud_worlds:/app/data/cloud-worlds
+      - lua_mods:/app/data/lua-mods
+      - server_cache:/server-cache
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      fpixel_net:
+        aliases:
+          - fpixel-server-engine
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   velocity:
     build:
       context: ../fpixel-proxy
       dockerfile: Dockerfile
-    image: fpixel-proxy:0.1.0
+    image: fpixel-proxy:v3
     container_name: fpixel-velocity
     restart: unless-stopped
     mem_limit: ${VELOCITY_MEM_LIMIT:-768m}
@@ -112,6 +188,8 @@ services:
         condition: service_healthy
     environment:
       TZ: ${TZ:-Europe/Amsterdam}
+      FPIXEL_PROXY_MODE: ${FPIXEL_PROXY_MODE:-v3}
+      VELOCITY_CONTROL_PORT: ${VELOCITY_CONTROL_PORT:-25580}
       JAVA_MIN_MEM: ${VELOCITY_JAVA_MIN_MEM:-256M}
       JAVA_MAX_MEM: ${VELOCITY_JAVA_MAX_MEM:-512M}
       VELOCITY_PORT: ${VELOCITY_PORT:-25565}
@@ -135,7 +213,7 @@ services:
     networks:
       - fpixel_net
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/$${VELOCITY_PORT:-25565}"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:25580/health"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -153,3 +231,9 @@ volumes:
     name: fpixel_redis_data
   velocity_data:
     name: fpixel_velocity_data
+  cloud_worlds:
+    name: fpixel_cloud_worlds
+  lua_mods:
+    name: fpixel_lua_mods
+  server_cache:
+    name: fpixel_server_cache
