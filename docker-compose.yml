@@ -158,7 +158,7 @@ services:
       DOCKER_NETWORK: fpixel_net
       VELOCITY_FORWARDING_SECRET: ${VELOCITY_FORWARDING_SECRET:?VELOCITY_FORWARDING_SECRET is required}
     ports:
-      - "127.0.0.1:${SERVER_ENGINE_PORT:-3001}:3001"
+      - "${SERVER_ENGINE_BIND:-0.0.0.0}:${SERVER_ENGINE_PORT:-3001}:3001"
     volumes:
       - cloud_worlds:/app/data/cloud-worlds
       - lua_mods:/app/data/lua-mods
